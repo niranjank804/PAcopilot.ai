@@ -975,7 +975,8 @@ class AIOrchestrator:
                 model=model,
                 system=system,
                 system_context=system_context,
-                tools=[],
+                tools=tools,
+                tool_choice="none",
             )
             await _release_db(db)
             response = await provider.chat(request)
@@ -1690,7 +1691,8 @@ class AIOrchestrator:
                     model=resolved_model,
                     system=resolved_system,
                     system_context=resolved_system_context,
-                    tools=[],
+                    tools=tools,
+                    tool_choice="none",
                 )
 
                 await _release_db(db)

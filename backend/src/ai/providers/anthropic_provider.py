@@ -124,6 +124,15 @@ def _fallback_kwargs(model: str | None) -> dict:
     }
 
 
+def _tool_choice_kwargs(request: ChatRequest) -> dict:
+    # Only "auto" and "none" are sent: forced choices ("any", "tool") are a
+    # 400 on Claude Opus 5.5, Sonnet 5.5 and Fable 5.1+. With no tools
+    # declared there is nothing to choose from, so nothing is sent.
+    if not request.tools or request.tool_choice is None:
+        return {}
+    return {"tool_choice": {"type": request.tool_choice}}
+
+
 class AnthropicProvider(AIProvider):
 
     def __init__(self):
@@ -306,6 +315,7 @@ class AnthropicProvider(AIProvider):
                 system=self._system_payload(request),
                 messages=self._messages_payload(request),
                 tools=self._tools_payload(request.tools),
+                **_tool_choice_kwargs(request),
                 **_reasoning_kwargs(request.model),
                 **_fallback_kwargs(request.model),
             )
@@ -346,6 +356,7 @@ class AnthropicProvider(AIProvider):
                 system=self._system_payload(request),
                 messages=self._messages_payload(request),
                 tools=self._tools_payload(request.tools),
+                **_tool_choice_kwargs(request),
                 **_reasoning_kwargs(request.model),
                 **_fallback_kwargs(request.model),
             ) as stream:
@@ -389,6 +400,7 @@ class AnthropicProvider(AIProvider):
                 # is thousands of tokens, and it is exactly the figure the
                 # budget pre-check relies on.
                 tools=self._tools_payload(request.tools),
+                **_tool_choice_kwargs(request),
             )
         except (_anthropic().APIStatusError, _anthropic().APIConnectionError) as exc:
             raise AIProviderError(str(exc)) from exc

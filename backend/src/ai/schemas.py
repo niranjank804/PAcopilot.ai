@@ -64,6 +64,12 @@ class ChatRequest(BaseModel):
     # must account for thinking tokens too.
     max_tokens: int = Field(default_factory=lambda: settings.AI_MAX_TOKENS)
     tools: list[ToolDefinition] | None = None
+    # "none" keeps the tools declared but stops the model calling any. The
+    # final answer after the round budget runs out needs this rather than
+    # dropping the tools: a request whose history holds tool_use and
+    # tool_result blocks must still define tools, or the API rejects it
+    # with a 400 (that dropped every long TI run at its last step).
+    tool_choice: Literal["auto", "none"] | None = None
 
 
 class Usage(BaseModel):

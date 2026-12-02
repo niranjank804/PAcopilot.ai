@@ -42,6 +42,7 @@ import { toast } from "sonner";
 
 import { ChangeActionCard } from "@/components/change-action-card";
 import { EnvironmentBadge } from "@/components/environment-badge";
+import { ModelObjectsPanel } from "@/components/model-objects-panel";
 import { ChatChartCard } from "@/components/chat-chart";
 import {
   AlertDialog,
@@ -678,6 +679,13 @@ export default function ChatPage() {
   }, [voice.state]);
 
 
+  // A name picked in the side panel's object list goes into the prompt
+  // where the user is typing, so they need not switch pages to look it up.
+  const insertObjectName = (name: string) => {
+    setInput((previous) => (previous.trim() ? `${previous.replace(/\s+$/, "")} ${name}` : name));
+    inputRef.current?.focus();
+  };
+
   const insertToolPrompt = (tool: string) => {
     setInput(toolPrompt(tool));
     inputRef.current?.focus();
@@ -1255,7 +1263,12 @@ export default function ChatPage() {
             const last = next[next.length - 1];
             next[next.length - 1] = {
               ...last,
-              content: last.content || event.message,
+              // The reason stays on the answer: a red bubble holding only the
+              // narration so far gave no hint why it stopped once the toast
+              // had gone.
+              content: last.content
+                ? `${last.content}\n\n**The answer stopped:** ${event.message}`
+                : event.message,
               isError: true,
             };
             return next;
@@ -1538,11 +1551,11 @@ export default function ChatPage() {
               )}
             </button>
           </Tip>
-          <Tip content={showContext ? "Hide the agent panel" : "Show the agent panel"} side="bottom">
+          <Tip content={showContext ? "Hide the side panel" : "Show the side panel"} side="bottom">
             <button
               type="button"
               onClick={() => setShowContext(!showContext)}
-              aria-label={showContext ? "Hide the agent panel" : "Show the agent panel"}
+              aria-label={showContext ? "Hide the side panel" : "Show the side panel"}
               aria-pressed={showContext}
               className="hidden size-8 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring xl:inline-flex"
             >
@@ -2127,8 +2140,17 @@ export default function ChatPage() {
           showContext && !expanded && "xl:block",
         )}
       >
-        <div data-tour="chat-agent-panel">
-          <h2 className="mb-2 text-sm font-semibold">Agent</h2>
+        <div data-tour="chat-model-objects">
+          <h2 className="mb-2 text-sm font-semibold">Metadata Explorer</h2>
+          <ModelObjectsPanel connectionId={server?.id ?? null} onPick={insertObjectName} />
+        </div>
+
+        <Separator />
+
+        <details data-tour="chat-agent-panel" className="group">
+          <summary className="mb-2 cursor-pointer text-sm font-semibold">
+            Agent{selectedAgent ? ` · ${titleCase(selectedAgent.name)}` : ""}
+          </summary>
           {selectedAgent ? (
             <Card>
               <CardContent className="space-y-2 py-3 text-sm">
@@ -2187,7 +2209,7 @@ export default function ChatPage() {
               rules.
             </p>
           )}
-        </div>
+        </details>
 
         <Separator />
 

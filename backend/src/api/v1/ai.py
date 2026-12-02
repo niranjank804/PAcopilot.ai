@@ -16,6 +16,7 @@ from src.core.exceptions import (
     QuotaExceededException,
     ValidationException,
 )
+from src.core.logging import app_logger
 from src.core.sse import with_heartbeat
 from src.database.models.ai_conversation import AIConversation
 from src.database.session import get_db
@@ -329,6 +330,14 @@ async def chat_stream(
             ):
                 yield f"data: {event.model_dump_json()}\n\n"
         except (AIProviderError, ValidationException, QuotaExceededException) as exc:
+            # Logged as well as sent: the reason a provider rejected a turn
+            # (an Anthropic 400 says what in the request it refused) was
+            # otherwise only in a toast on the user's screen.
+            app_logger.warning(
+                f"ai_chat_stream_failed user={current_user.id} agent={request.agent} "
+                f"conversation={request.conversation_id} error={type(exc).__name__}: "
+                f"{str(exc.message)[:1500]}"
+            )
             payload = json.dumps({"type": "error", "message": exc.message})
             yield f"data: {payload}\n\n"
 

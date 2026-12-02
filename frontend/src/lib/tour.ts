@@ -605,7 +605,7 @@ export const FEATURE_TOURS: Record<string, TourStep[]> = {
     {
       target: "chat-layout",
       title: "Arrange the screen",
-      body: "Maximize the chat to fill the window (Esc restores it). Next to it are buttons that show or hide the conversation list and the agent panel.",
+      body: "Maximize the chat to fill the window (Esc restores it). Next to it are buttons that show or hide the conversation list and the side panel.",
     },
     {
       target: "chat-server",
@@ -653,9 +653,9 @@ export const FEATURE_TOURS: Record<string, TourStep[]> = {
       body: "Just talk: it sends when you stop, answers aloud, then listens again. Say 'stop' or click to end. The speaker button next to it mutes spoken answers.",
     },
     {
-      target: "chat-agent-panel",
-      title: "What the agent may do",
-      body: "Shows the selected agent's description, how many tool rounds it may use, its allowed tools and its safety rules. Click a tool to start a prompt that uses it.",
+      target: "chat-model-objects",
+      title: "Your model, beside the chat",
+      body: "The selected server's cubes, dimensions, processes and chores, with a search. Click a name to add it to your prompt; open the Metadata Explorer for the full detail. Below it, Agent shows what the selected agent may do: its tools, its round limit and its safety rules.",
     },
     {
       target: "chat-timeline",

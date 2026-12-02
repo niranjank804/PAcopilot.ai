@@ -257,3 +257,16 @@ def test_current_models_keep_thinking_and_ask_for_server_side_fallback():
         assert "thinking" in _reasoning_kwargs(model), model
     assert _fallback_kwargs("claude-opus-5") == {}
     assert "thinking" in _reasoning_kwargs("claude-haiku-5-5")
+
+
+def test_tool_choice_is_sent_only_with_tools():
+    from src.ai.providers.anthropic_provider import _tool_choice_kwargs
+
+    tool = ToolDefinition(name="t", description="d", input_schema={"type": "object"})
+    base = dict(messages=[ChatMessage(role="user", content="hi")], model="claude-opus-5-5")
+
+    assert _tool_choice_kwargs(ChatRequest(**base, tools=[tool], tool_choice="none")) == {
+        "tool_choice": {"type": "none"}
+    }
+    assert _tool_choice_kwargs(ChatRequest(**base, tools=[tool])) == {}
+    assert _tool_choice_kwargs(ChatRequest(**base, tool_choice="none")) == {}

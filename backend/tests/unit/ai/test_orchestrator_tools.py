@@ -91,7 +91,8 @@ class AlwaysToolUseProvider(AIProvider):
 
         # No tools offered means none can be requested. The orchestrator uses
         # this to force a real answer once the round budget is spent.
-        if not request.tools:
+        if not request.tools or request.tool_choice == "none":
+            self.final_request = request
             return ChatResponse(
                 content="answer from what I gathered",
                 model=request.model,
@@ -340,6 +341,12 @@ async def test_tool_loop_stops_at_round_cap_without_hanging(
     # `== ""`, which encoded the empty response as correct.
     assert result.content == "answer from what I gathered"
 
+    # The forced answer keeps the tools declared and stops calls with
+    # tool_choice "none": a request whose history holds tool_use blocks but
+    # declares no tools is a 400 from the API, which ended every long run.
+    assert provider.final_request.tools
+    assert provider.final_request.tool_choice == "none"
+
 
 @pytest.mark.asyncio
 async def test_chat_raises_for_unknown_agent(db_session):
@@ -454,7 +461,8 @@ class StreamAlwaysToolUseProvider(AIProvider):
     async def stream_chat(self, request: ChatRequest) -> AsyncIterator[StreamEvent]:
         self.call_count += 1
 
-        if not request.tools:
+        if not request.tools or request.tool_choice == "none":
+            self.final_request = request
             yield StreamEvent(type="text_delta", text="answer from what I gathered")
             yield StreamEvent(
                 type="message_stop",
@@ -657,6 +665,12 @@ async def test_stream_tool_loop_stops_at_round_cap_without_hanging(
     # than the stream simply stopping mid-thought.
     streamed = "".join(e.text or "" for e in events if e.type == "text_delta")
     assert "answer from what I gathered" in streamed
+
+    # The forced answer keeps the tools declared and stops calls with
+    # tool_choice "none": a request whose history holds tool_use blocks but
+    # declares no tools is a 400 from the API, which ended every long run.
+    assert provider.final_request.tools
+    assert provider.final_request.tool_choice == "none"
 
     done_event = [e for e in events if e.type == "done"][0]
     assert done_event.conversation_id is not None
