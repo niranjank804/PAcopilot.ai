@@ -174,6 +174,19 @@ _TOOL_BUDGET_EXHAUSTED = (
     "unverified work as verified."
 )
 
+# Seconds of tool rounds before the model is told to answer. The backend runs
+# as a Vercel function cut off at 300 s (vercel.json maxDuration), and a cut
+# leaves the user with nothing: no answer, no error. With adaptive thinking at
+# high effort a round takes 20-40 s and the final answer (a whole TI process)
+# can take another 60-120 s, so tool rounds stop starting well before the cut.
+# A round already running is never interrupted; this only decides whether to
+# begin another one.
+TOOL_TIME_BUDGET_SECONDS = 120
+
+
+def _out_of_tool_time(started: float) -> bool:
+    return time.monotonic() - started >= TOOL_TIME_BUDGET_SECONDS
+
 # Tools that need no TM1 connection. A brand-new organization has no
 # connection configured and no documents uploaded, and previously got a
 # plain chat with no tools at all — so the product was unusable until
@@ -901,8 +914,13 @@ class AIOrchestrator:
         # the last round was kept, so a TI process written and then checked
         # vanished from the reply (found by the live accuracy run).
         earlier_text: list[str] = []
+        started = time.monotonic()
+        answered = False
 
-        for _ in range(max_rounds):
+        for round_index in range(max_rounds):
+            if round_index and _out_of_tool_time(started):
+                break
+
             request = ChatRequest(
                 messages=history,
                 model=model,
@@ -923,6 +941,7 @@ class AIOrchestrator:
                     response.content,
                     response.stop_reason,
                 )
+                answered = True
                 break
 
             if (response.content or "").strip():
@@ -956,8 +975,9 @@ class AIOrchestrator:
                     tool_results=tool_results,
                 )
             )
-        else:
-            # The budget ran out while the model still wanted tools. Without
+
+        if not answered:
+            # The budget (rounds or time) ran out while the model still wanted tools. Without
             # this branch the loop simply ended and whatever half-sentence the
             # model last emitted became the answer — a TI request that spent
             # every round verifying functions returned "Now let me validate the
@@ -1583,7 +1603,12 @@ class AIOrchestrator:
         max_rounds = _resolve_max_tool_rounds(persona)
 
         try:
-            for _ in range(max_rounds):
+            answered = False
+
+            for round_index in range(max_rounds):
+                if round_index and _out_of_tool_time(start):
+                    break
+
                 round_content_parts: list[str] = []
                 round_usage: Usage | None = None
                 round_tool_calls: list[ToolCall] | None = None
@@ -1636,6 +1661,17 @@ class AIOrchestrator:
                     or round_stop_reason != "tool_use"
                     or not round_tool_calls
                 ):
+                    # A reply cut at max_tokens or declined by the safety
+                    # system ends like any other; the streamed path showed
+                    # it as a silent half answer or an empty bubble.
+                    notice = _STOP_REASON_NOTICES.get(round_stop_reason or "")
+                    if notice:
+                        if not "".join(final_content_parts).strip():
+                            notice = notice.lstrip()
+                        final_content_parts = final_content_parts + [notice]
+                        streamed_text.append(notice)
+                        yield OrchestratedStreamEvent(type="text_delta", text=notice)
+                    answered = True
                     break
 
                 history.append(
@@ -1678,8 +1714,9 @@ class AIOrchestrator:
                         tool_results=tool_results,
                     )
                 )
-            else:
-                # Budget exhausted with the model still asking for tools. See the
+
+            if not answered:
+                # Budget (rounds or time) exhausted with the model still asking for tools. See the
                 # note on the same branch in _run_tool_loop: without this the user
                 # is left with the last partial sentence and no answer.
                 history.append(

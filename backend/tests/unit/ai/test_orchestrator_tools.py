@@ -677,6 +677,102 @@ async def test_stream_tool_loop_stops_at_round_cap_without_hanging(
 
 
 @pytest.mark.asyncio
+async def test_stream_stops_starting_tool_rounds_when_time_runs_out(
+    db_session, fake_tool, stream_always_tool_use_provider, monkeypatch
+):
+    # The function is killed at 300 s with nothing sent; past the time budget
+    # no new round may start, and the model answers from what it has.
+    from src.ai import orchestrator as orchestrator_module
+
+    monkeypatch.setattr(orchestrator_module, "TOOL_TIME_BUDGET_SECONDS", 0)
+
+    org = await create_organization(db_session)
+    user = await create_user(db_session, org.id)
+    provider = stream_always_tool_use_provider
+
+    events = [
+        event
+        async for event in ai_orchestrator.stream_chat(
+            db_session,
+            organization_id=org.id,
+            user_id=user.id,
+            message="hi",
+            enable_tools=True,
+        )
+    ]
+
+    # The first round always runs; then straight to the forced answer.
+    assert len(fake_tool.calls) == 1
+    assert provider.call_count == 2
+    assert provider.final_request.tool_choice == "none"
+    streamed = "".join(e.text or "" for e in events if e.type == "text_delta")
+    assert "answer from what I gathered" in streamed
+
+
+@pytest.mark.asyncio
+async def test_tool_loop_stops_starting_rounds_when_time_runs_out(
+    db_session, fake_tool, always_tool_use_provider, monkeypatch
+):
+    from src.ai import orchestrator as orchestrator_module
+
+    monkeypatch.setattr(orchestrator_module, "TOOL_TIME_BUDGET_SECONDS", 0)
+
+    org = await create_organization(db_session)
+    user = await create_user(db_session, org.id)
+    provider = always_tool_use_provider
+
+    result = await ai_orchestrator.chat(
+        db_session,
+        organization_id=org.id,
+        user_id=user.id,
+        message="hi",
+        enable_tools=True,
+    )
+
+    assert len(fake_tool.calls) == 1
+    assert provider.call_count == 2
+    assert result.content == "answer from what I gathered"
+
+
+class StreamRefusalProvider(AIProvider):
+
+    async def chat(self, request: ChatRequest) -> ChatResponse:
+        raise NotImplementedError
+
+    async def stream_chat(self, request: ChatRequest) -> AsyncIterator[StreamEvent]:
+        yield StreamEvent(
+            type="message_stop",
+            usage=Usage(input_tokens=1, output_tokens=1),
+            stop_reason="refusal",
+        )
+
+    async def count_tokens(self, request: ChatRequest) -> int:
+        return 0
+
+
+@pytest.mark.asyncio
+async def test_stream_says_why_an_answer_is_empty(db_session, monkeypatch):
+    # A declined request streamed nothing, leaving a blank bubble.
+    monkeypatch.setitem(PROVIDERS, "anthropic", StreamRefusalProvider())
+
+    org = await create_organization(db_session)
+    user = await create_user(db_session, org.id)
+
+    events = [
+        event
+        async for event in ai_orchestrator.stream_chat(
+            db_session,
+            organization_id=org.id,
+            user_id=user.id,
+            message="hi",
+        )
+    ]
+
+    streamed = "".join(e.text or "" for e in events if e.type == "text_delta")
+    assert streamed.startswith("_This request was declined")
+
+
+@pytest.mark.asyncio
 async def test_stream_chat_raises_for_unknown_agent(db_session):
     org = await create_organization(db_session)
     user = await create_user(db_session, org.id)

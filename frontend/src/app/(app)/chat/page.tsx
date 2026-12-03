@@ -1776,20 +1776,20 @@ export default function ChatPage() {
                             : "bg-muted",
                       )}
                     >
-                      {message.content ? (
-                        <Markdown>{message.content}</Markdown>
-                      ) : message.role === "assistant" &&
-                        isStreaming &&
-                        index === messages.length - 1 ? (
-                        "…"
-                      ) : null}
+                      {message.content ? <Markdown>{message.content}</Markdown> : null}
+                      {/* Shown with or without text so far: while the model
+                          thinks between tool calls, or plans the final answer,
+                          nothing streams for a minute or more, and a bare "…"
+                          read as a dead answer. */}
                       {message.role === "assistant" &&
                       isStreaming &&
-                      index === messages.length - 1 &&
-                      message.content ? (
+                      index === messages.length - 1 ? (
                         <p
                           role="status"
-                          className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"
+                          className={cn(
+                            "flex items-center gap-1.5 text-xs text-muted-foreground",
+                            message.content && "mt-2",
+                          )}
                         >
                           <Loader2 className="h-3 w-3 animate-spin" />
                           {streamActivity}
