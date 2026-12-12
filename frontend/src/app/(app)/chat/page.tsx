@@ -43,6 +43,7 @@ import { toast } from "sonner";
 import { ChangeActionCard } from "@/components/change-action-card";
 import { EnvironmentBadge } from "@/components/environment-badge";
 import { ModelObjectsPanel } from "@/components/model-objects-panel";
+import { TeachAssistant } from "@/components/teach-assistant";
 import { ChatChartCard } from "@/components/chat-chart";
 import {
   AlertDialog,
@@ -1848,6 +1849,16 @@ export default function ChatPage() {
                           )}
                           {readingNow === index ? "Stop" : "Listen"}
                         </button>
+                      ) : null}
+                      {message.role === "assistant" &&
+                      message.content &&
+                      !message.isError &&
+                      !(isStreaming && index === messages.length - 1) ? (
+                        <TeachAssistant
+                          conversationId={conversationId}
+                          connectionId={server?.id ?? null}
+                          connectionName={server?.name ?? null}
+                        />
                       ) : null}
                     </div>
                     {message.charts?.map((chart) => (

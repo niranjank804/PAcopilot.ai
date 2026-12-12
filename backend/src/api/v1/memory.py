@@ -31,6 +31,8 @@ class MemoryCreate(BaseModel):
     connection_id: uuid.UUID | None = None
     object_type: Literal["cube", "dimension", "process", "chore", "rule"] | None = None
     object_name: str | None = Field(default=None, max_length=255)
+    # Where it came from, e.g. the assistant answer it corrects.
+    rationale: str | None = Field(default=None, max_length=2000)
 
 
 class MemoryEdit(BaseModel):
@@ -77,7 +79,10 @@ async def create_memory(
 ):
     if body.connection_id is not None:
         # Memory about a connection only for one the user may use.
-        await tm1_integration_service.get_connection(db, body.connection_id, current_user.organization_id)
+        # user_id scopes it: a connection private to someone else is a 404.
+        await tm1_integration_service.get_connection(
+            db, body.connection_id, current_user.organization_id, user_id=current_user.id
+        )
     memory = await engineering_memory_service.create(
         db,
         organization_id=current_user.organization_id,
@@ -88,6 +93,7 @@ async def create_memory(
         connection_id=body.connection_id,
         object_type=body.object_type,
         object_name=body.object_name,
+        rationale=body.rationale,
     )
     return ApiResponse(success=True, data=MemoryResponse.model_validate(memory))
 

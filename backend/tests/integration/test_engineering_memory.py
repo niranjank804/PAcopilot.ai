@@ -157,3 +157,18 @@ async def test_memory_about_a_connection_needs_access_to_it(client, db_session):
         headers=auth_headers(member),
     )
     assert refused.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_a_correction_from_the_chat_keeps_where_it_came_from(client, db_session):
+    # "Teach it for next time" on an answer: the memory records the answer it
+    # corrects, so a reviewer approving it can see why it was written.
+    org, admin = await create_org_admin(db_session)
+
+    memory = await _add(
+        client, auth_headers(admin), "Never hardcode a version element; take it as pVersion.",
+        rationale="Correction to an assistant answer in conversation abc.",
+    )
+
+    assert memory["status"] == "approved"
+    assert memory["rationale"] == "Correction to an assistant answer in conversation abc."
